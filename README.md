@@ -80,8 +80,8 @@ The checked-in config uses the local Google Chrome Playwright channel. If Chrome
 Run the crawler, then export the SQLite contents to JSON and CSV:
 
 ```bash
-python -m frontier_scraper.cli --config configs/safco.json crawl
-python -m frontier_scraper.cli --config configs/safco.json export --format all
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json crawl
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json export --format all
 ```
 
 The default `configs/safco.json` currently sets `max_products_per_category` to `4`, so a plain crawl saves up to 4 sutures/surgical products and 4 glove products, for up to 8 products total.
@@ -89,9 +89,9 @@ The default `configs/safco.json` currently sets `max_products_per_category` to `
 Common crawl variants:
 
 ```bash
-python -m frontier_scraper.cli --config configs/safco.json crawl --refresh
-python -m frontier_scraper.cli --config configs/safco.json crawl --max-products 10
-python -m frontier_scraper.cli --config configs/safco.json crawl --all-products
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json crawl --refresh
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json crawl --max-products 10
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json crawl --all-products
 ```
 
 `--refresh` requeues already-stored product URLs and seed category pages for fields that may change, such as price or availability. `--max-products N` means N products per configured category. `--all-products` removes the per-category sample limit for that crawl.
@@ -115,7 +115,7 @@ ls -lt data/catalog.sqlite.backup*
 sqlite3 data/catalog.sqlite.backup.20260515_113000 "SELECT COUNT(*) FROM products;"
 sqlite3 data/catalog.sqlite.backup.20260515_113000 "SELECT product_name, sku, brand, source_category_url FROM products ORDER BY product_name LIMIT 20;"
 cp data/catalog.sqlite.backup.20260515_113000 data/catalog.sqlite
-python -m frontier_scraper.cli --config configs/safco.json export --format all
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json export --format all
 ```
 
 Replace `data/catalog.sqlite.backup.20260515_113000` with the backup filename you want to inspect.
@@ -248,8 +248,8 @@ Verification combines unit tests with a smoke run of the same crawl/export comma
 
 ```bash
 pytest
-python -m frontier_scraper.cli --config configs/safco.json crawl
-python -m frontier_scraper.cli --config configs/safco.json export --format all
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json crawl
+PYTHONPATH=src python -m frontier_scraper.cli --config configs/safco.json export --format all
 ```
 
 Output quality checks include:
@@ -262,6 +262,6 @@ Output quality checks include:
 ## Current Limitations
 
 - The selectors are intentionally generic and may need Safco-specific refinement after observing more page templates.
-- LLM fallback and script repair are not enabled by default; the current successful path is deterministic.
+- On this LLM-enabled branch, LLM fallback and script repair are enabled when `OPENAI_API_KEY` is present, but the normal successful crawl path is still deterministic.
 - The prototype uses one browser page at a time to stay polite and easy to debug.
 - SQLite is suitable for the take-home and local checkpointing, but Postgres or a managed queue would be better for full-site production runs.
