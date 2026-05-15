@@ -1,0 +1,20 @@
+{
+  "site_name": "Safco Dental Supply",
+  "base_url": "https://www.safcodental.com",
+  "start_urls": [
+    "https://www.safcodental.com/catalog/sutures-surgical-products",
+    "https://www.safcodental.com/catalog/gloves"
+  ],
+  "database_path": "data/catalog.sqlite",
+  "output_dir": "data/output",
+  "headless": true,
+  "browser_channel": "chrome",
+  "timeout_ms": 45000,
+  "max_products_per_category": 4,
+  "max_retries": 3,
+  "rate_limit": {
+    "min_delay_seconds": 0.8,
+    "max_delay_seconds": 2.0
+  },
+  "user_agent": "FrontierDentalTakeHomeBot/0.1 (+prototype; respectful rate limits)"
+}
