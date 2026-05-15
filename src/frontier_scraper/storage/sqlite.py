@@ -56,6 +56,9 @@ class CatalogStore:
             CREATE INDEX IF NOT EXISTS idx_crawl_status_kind
               ON crawl_queue(status, kind);
 
+            CREATE INDEX IF NOT EXISTS idx_crawl_source_status_kind
+              ON crawl_queue(source_category_url, status, kind);
+
             CREATE INDEX IF NOT EXISTS idx_products_url
               ON products(product_url);
             """
@@ -81,12 +84,15 @@ class CatalogStore:
         self.conn.commit()
         return cursor.rowcount > 0
 
-    def next_pending(self, kind: str | None = None) -> sqlite3.Row | None:
+    def next_pending(self, kind: str | None = None, source_category_url: str | None = None) -> sqlite3.Row | None:
         params: list[Any] = []
         query = "SELECT * FROM crawl_queue WHERE status = 'pending'"
         if kind:
             query += " AND kind = ?"
             params.append(kind)
+        if source_category_url:
+            query += " AND source_category_url = ?"
+            params.append(source_category_url)
         query += " ORDER BY discovered_at ASC LIMIT 1"
         return self.conn.execute(query, params).fetchone()
 

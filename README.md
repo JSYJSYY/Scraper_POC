@@ -11,6 +11,19 @@ The prototype is configured for the two categories from the take-home prompt:
 
 The crawler is intentionally config-driven so additional categories can be added without code changes.
 
+## Architecture Overview
+
+The CLI loads `configs/safco.json`, seeds configured category URLs into SQLite, opens a Playwright browser, and drains the `crawl_queue` by `source_category_url`. Rendered pages are classified, routed to either navigation or product extraction, validated with Pydantic, and stored through idempotent SQLite upserts. JSON and CSV exports are generated from SQLite after the crawl.
+
+Runtime flow:
+
+```text
+config -> SQLite crawl_queue -> Playwright page -> page classifier
+       -> navigator for listing pages -> enqueue more URLs
+       -> extractor for product pages -> validator/deduplicator -> SQLite products
+       -> JSON/CSV export
+```
+
 ## Five-Agent Workflow
 
 The scraper is organized into five agents: Navigator, Page Classifier, Extractor, Validator/Deduplicator, and Retry/Recovery. The normal path uses deterministic Python and Playwright logic for repeatability and auditability. LLMs are used selectively only where they add practical value: ambiguous page classification, extraction fallback for irregular layouts, reasoning over navigation failures, and script repair when selectors drift. In a successful run, the LLM is not used.
@@ -49,6 +62,8 @@ The markdown files in `agents/instructions/` document each agent's role, inputs,
 - SQLite is used for local durability, resumability, and idempotent upserts without adding infrastructure overhead for a 24-hour POC.
 - Pydantic models enforce schema consistency and centralize cleanup logic before data is stored or exported.
 - The five-agent structure separates navigation, classification, extraction, validation, and recovery so each responsibility can be tested and scaled independently.
+- Category partitioning: `source_category_url` groups crawl queue and product records by source category, which keeps scheduling category-first.
+- Listing URLs are canonicalized so first-page variants such as `?page=1` and `?p=1` do not create duplicate crawl work for the same category landing page.
 
 ## Setup
 
@@ -62,47 +77,48 @@ The checked-in config uses the local Google Chrome Playwright channel. If Chrome
 
 ## Run
 
+Run the crawler, then export the SQLite contents to JSON and CSV:
+
 ```bash
 python -m frontier_scraper.cli --config configs/safco.json crawl
 python -m frontier_scraper.cli --config configs/safco.json export --format all
 ```
 
-To refresh fields that may change over time, such as price or availability, rerun the crawl with `--refresh`. This requeues already-stored product URLs and the configured seed category pages, then updates product rows through the same idempotent upsert path:
+The default `configs/safco.json` currently sets `max_products_per_category` to `4`, so a plain crawl saves up to 4 sutures/surgical products and 4 glove products, for up to 8 products total.
+
+Common crawl variants:
 
 ```bash
 python -m frontier_scraper.cli --config configs/safco.json crawl --refresh
-python -m frontier_scraper.cli --config configs/safco.json export --format all
-```
-
-The configured product limit can be overridden at crawl time:
-
-```bash
-python -m frontier_scraper.cli --config configs/safco.json crawl --max-products 4
+python -m frontier_scraper.cli --config configs/safco.json crawl --max-products 10
 python -m frontier_scraper.cli --config configs/safco.json crawl --all-products
 ```
 
-`--max-products N` means N products per configured category. `--all-products` removes the per-category sample limit for that crawl.
-
-If you want a fresh crawl that applies a smaller product limit to an existing local database, back up the current SQLite file first:
+`--refresh` requeues already-stored product URLs and seed category pages for fields that may change, such as price or availability. `--max-products N` means N products per configured category. `--all-products` removes the per-category sample limit for that crawl.
 
 ```bash
-mv data/catalog.sqlite data/catalog.sqlite.backup
-python -m frontier_scraper.cli --config configs/safco.json crawl --max-products 4
-python -m frontier_scraper.cli --config configs/safco.json export --format all
+mv data/catalog.sqlite data/catalog.sqlite.backup.$(date +%Y%m%d_%H%M%S)
 ```
 
-After installation, the console script is also available:
-
-```bash
-frontier-scraper --config configs/safco.json crawl
-frontier-scraper --config configs/safco.json export --format all
-```
+Run this backup command before a fresh crawl when an existing local database should be preserved.
 
 Outputs are written to:
 
 - `data/catalog.sqlite`
 - `data/output/sample_products.json`
 - `data/output/sample_products.csv`
+
+Inspect, restore, or export a specific SQLite backup:
+
+```bash
+ls -lt data/catalog.sqlite.backup*
+sqlite3 data/catalog.sqlite.backup.20260515_113000 "SELECT COUNT(*) FROM products;"
+sqlite3 data/catalog.sqlite.backup.20260515_113000 "SELECT product_name, sku, brand, source_category_url FROM products ORDER BY product_name LIMIT 20;"
+cp data/catalog.sqlite.backup.20260515_113000 data/catalog.sqlite
+python -m frontier_scraper.cli --config configs/safco.json export --format all
+```
+
+Replace `data/catalog.sqlite.backup.20260515_113000` with the backup filename you want to inspect.
 
 ## Sample Output
 
@@ -113,8 +129,8 @@ A sample export is included under `data/output/`:
 
 The sample contains products from both required categories:
 
-- Dental Exam Gloves
 - Sutures & surgical products
+- Dental Exam Gloves
 
 The sample demonstrates product-level fields, variant-level SKUs/item numbers, manufacturer numbers, prices, availability, unit/pack sizes, specifications, image URLs, and related product names where visible.
 
@@ -158,7 +174,7 @@ The `crawl_queue` table stores URL status, attempts, last error, and timestamps.
 
 By default, completed URLs are not revisited. Use `crawl --refresh` when the stored sample should be checked again for changed page data. Existing product URLs are allowed through the per-category sample-size guard during refresh so their price and availability can be updated; newly discovered product URLs still respect the configured limit.
 
-The Retry / Recovery Agent is a POC recovery mechanism. If an agent fails, it can capture the traceback, failed URL, current script, and page snippet, ask the LLM to generate a repaired script, rename the old script as a backup, replace it, rerun the failed agent when a simple rerun callback exists, and append a repair summary to the relevant instruction markdown file.
+The Retry / Recovery Agent is a POC recovery mechanism. If an agent fails, it can capture the traceback, failed URL, current script, and page snippet, ask the LLM to generate a repaired script, rename the old script as a backup, replace it, reload the repaired agent module, rerun the failed URL once, and append a repair summary to the relevant instruction markdown file.
 
 LLM repair is disabled by default. It runs only when all of these are set:
 
@@ -174,9 +190,9 @@ Optional model override:
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
-In production, LLM-generated repairs should go through tests, CI/CD, and human review before deployment. Timestamped backup files, such as `extractor.py.old_20260514_183000`, allow rollback after a repair attempt.
+In production, LLM-generated repairs should go through tests, CI/CD, and human review before deployment. Timestamped backup files, such as `extractor.py.old_20260514_183000`, allow rollback after a repair attempt. If the one-time rerun fails, the recovery agent restores the backup when possible.
 
-## Production Scaling Path
+## Production Scaling Path / Full-Site Crawling
 
 This prototype can scale by replacing the local SQLite queue with Postgres plus a worker queue such as Redis, SQS, or Celery. The five agent boundaries already map to separable work units: category discovery, page classification, product page extraction, validation/deduplication, and retry/recovery.
 
@@ -191,6 +207,19 @@ For production hardening, I would add:
 - Data quality dashboards for missing SKU/name/price and duplicate rates
 - Alerting on extraction failures, product-count drops, and schema drift
 - Dockerized scheduled jobs with secrets supplied through environment variables
+
+## Production Readiness Mapping
+
+- Rate limiting: `configs/safco.json` defines randomized crawl delays through `rate_limit.min_delay_seconds` and `rate_limit.max_delay_seconds`; production should add per-domain concurrency controls.
+- Retries: failed queue URLs track attempts and are retried up to `max_retries`.
+- Error handling: failures capture failed URL, traceback, page snippet, last error, and optional repair history.
+- Resumability / checkpointing: SQLite persists `crawl_queue` status and product payloads, so interrupted runs can continue from pending/failed work.
+- Logging: the CLI logs processed URLs, discovered URLs, saved products, refresh counts, failures, and crawl summaries.
+- Deduplication: discovered URLs are inserted with `INSERT OR IGNORE`; products are deduplicated by `product_url + sku`.
+- Idempotency: product writes use upserts, so reruns update existing rows instead of duplicating records.
+- Config-driven execution: site URL, start URLs, browser settings, timeouts, rate limits, retries, output paths, and product limits live in `configs/safco.json`.
+- Secrets management: LLM repair reads `OPENAI_API_KEY` and model settings from environment variables, not config files; production should use a secret manager or deployment-provided env vars.
+- Deployment path: move from local SQLite to Postgres plus Redis/SQS/Celery-style workers, run scheduled Docker jobs, and add monitoring/alerting around crawl and data-quality metrics.
 
 ## Data Quality Monitoring
 
@@ -210,7 +239,7 @@ The current POC supports some of this through structured run summaries, validati
 
 ## Verification
 
-Run the core checks with:
+Verification combines unit tests with a smoke run of the same crawl/export commands from the Run section:
 
 ```bash
 pytest

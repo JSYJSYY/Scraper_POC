@@ -31,4 +31,3 @@ Extract normalized product payloads from rendered Safco product pages.
 - Raise extraction failures so the Retry / Recovery Agent can capture traceback, script content, and page snippet.
 
 ## Repair History
-

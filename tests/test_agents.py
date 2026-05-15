@@ -1,8 +1,13 @@
 import asyncio
+from typing import cast
 
 from frontier_scraper.agents.page_classifier import PageClassifierAgent
+from frontier_scraper.agents.navigator import NavigatorAgent
 from frontier_scraper.agents.retry_recovery import RetryRecoveryAgent
 from frontier_scraper.agents.validator import ValidatorDeduplicatorAgent
+from frontier_scraper.config import ScraperConfig
+from frontier_scraper.llm_client import llm_enabled, repair_enabled
+from frontier_scraper.storage.sqlite import CatalogStore
 
 
 def test_page_classifier_deterministic_product_page():
@@ -67,6 +72,26 @@ def test_validator_deduplicates_and_collects_quality_warnings():
     assert "duplicate product_url + sku skipped" in warnings
 
 
+def test_navigator_canonicalizes_first_listing_page_urls():
+    config = ScraperConfig.model_validate(
+        {
+            "site_name": "Safco",
+            "base_url": "https://www.safcodental.com",
+            "start_urls": ["https://www.safcodental.com/catalog/gloves"],
+        }
+    )
+    agent = NavigatorAgent(config, store=cast(CatalogStore, object()))
+
+    assert (
+        agent._normalize_url("https://www.safcodental.com/catalog/gloves?page=1")
+        == "https://www.safcodental.com/catalog/gloves"
+    )
+    assert (
+        agent._normalize_url("https://www.safcodental.com/catalog/gloves?p=1&product_list_order=name")
+        == "https://www.safcodental.com/catalog/gloves?product_list_order=name"
+    )
+
+
 def test_retry_recovery_skips_safely_when_llm_disabled(tmp_path, monkeypatch):
     monkeypatch.delenv("LLM_ENABLED", raising=False)
     monkeypatch.delenv("REPAIR_ENABLED", raising=False)
@@ -90,6 +115,43 @@ def test_retry_recovery_skips_safely_when_llm_disabled(tmp_path, monkeypatch):
     assert result["repair_skipped"] is True
     assert script.read_text(encoding="utf-8") == "class ExtractorAgent: pass\n"
     assert "Repair skipped" in instructions.read_text(encoding="utf-8")
+
+
+def test_llm_and_repair_require_explicit_flags_and_api_key(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.delenv("LLM_ENABLED", raising=False)
+    monkeypatch.delenv("REPAIR_ENABLED", raising=False)
+
+    assert not llm_enabled()
+    assert not repair_enabled()
+
+    monkeypatch.setenv("LLM_ENABLED", "true")
+
+    assert llm_enabled()
+    assert not repair_enabled()
+
+    monkeypatch.setenv("REPAIR_ENABLED", "true")
+
+    assert llm_enabled()
+    assert repair_enabled()
+
+
+def test_llm_and_repair_stay_disabled_without_api_key(monkeypatch):
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    monkeypatch.setenv("REPAIR_ENABLED", "true")
+
+    assert not llm_enabled()
+    assert not repair_enabled()
+
+
+def test_repair_stays_disabled_without_repair_flag(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_ENABLED", "true")
+    monkeypatch.delenv("REPAIR_ENABLED", raising=False)
+
+    assert llm_enabled()
+    assert not repair_enabled()
 
 
 def test_retry_recovery_strips_markdown_fences():
@@ -117,4 +179,3 @@ def test_retry_recovery_appends_repair_history(tmp_path):
     assert "### 2026-05-14T18:30:00" in content
     assert "- Agent: ValidatorDeduplicatorAgent" in content
     assert "- Failed URL: N/A" in content
-

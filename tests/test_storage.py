@@ -44,3 +44,16 @@ def test_refresh_requeues_stored_products_and_seed_urls(tmp_path):
     assert store.summary()["pending"] == 2
     assert store.has_product_url("https://www.safcodental.com/product/example/")
     store.close()
+
+
+def test_next_pending_can_filter_by_source_category(tmp_path):
+    store = CatalogStore(tmp_path / "catalog.sqlite")
+    gloves_url = "https://www.safcodental.com/catalog/gloves"
+    sutures_url = "https://www.safcodental.com/catalog/sutures-surgical-products"
+    store.enqueue("https://www.safcodental.com/product/suture", "product", source_category_url=sutures_url)
+    store.enqueue("https://www.safcodental.com/product/glove", "product", source_category_url=gloves_url)
+
+    row = store.next_pending(kind="product", source_category_url=gloves_url)
+
+    assert row["url"] == "https://www.safcodental.com/product/glove"
+    store.close()

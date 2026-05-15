@@ -37,7 +37,7 @@ Handle agent failures, record diagnostics, and optionally run simple LLM-assiste
 ## Recovery Behavior
 - If repair is skipped, log the skip reason and do not crash recovery.
 - If repair is attempted, keep a backup file for rollback.
+- After a script is replaced, reload the repaired agent module and rerun the failed URL once when a callback is available.
 - Always append a repair-history entry for repair attempts and skips.
 
 ## Repair History
-

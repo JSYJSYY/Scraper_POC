@@ -133,4 +133,3 @@ def _extract_response_text(body: dict[str, Any]) -> str | None:
             if content.get("type") in {"output_text", "text"} and content.get("text"):
                 return content["text"]
     return None
-

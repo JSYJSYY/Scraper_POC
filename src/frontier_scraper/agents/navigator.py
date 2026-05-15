@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from playwright.async_api import Page
 
@@ -108,7 +108,12 @@ class NavigatorAgent:
         if not href or href.startswith(("mailto:", "tel:", "javascript:")):
             return None
         parsed = urlparse(href)
-        clean = parsed._replace(fragment="").geturl()
+        query_pairs = [
+            (key, value)
+            for key, value in parse_qsl(parsed.query, keep_blank_values=True)
+            if not (key in {"p", "page"} and value == "1")
+        ]
+        clean = urlunparse(parsed._replace(query=urlencode(query_pairs, doseq=True), fragment=""))
         return clean.rstrip("/")
 
     def _same_site(self, href: str) -> bool:

@@ -8,6 +8,7 @@ Discover crawlable category, pagination, and product URLs from configured Safco 
 - Traverse category and pagination pages with deterministic Playwright logic.
 - Discover product URLs, pagination URLs, and nested category URLs when present.
 - Deduplicate discovered URLs before enqueueing.
+- Canonicalize first-page listing URLs such as `?page=1` and `?p=1` to avoid duplicate category crawls.
 - Preserve `source_category_url` for downstream extraction and reporting.
 
 ## Inputs
@@ -35,4 +36,3 @@ Discover crawlable category, pagination, and product URLs from configured Safco 
 - Keep discovered URLs idempotent so reruns do not duplicate crawl work.
 
 ## Repair History
-

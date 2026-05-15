@@ -33,4 +33,3 @@ Classify rendered pages before routing them to navigation or extraction.
 - Surface exceptions to the Retry / Recovery Agent.
 
 ## Repair History
-
