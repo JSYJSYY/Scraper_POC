@@ -24,7 +24,7 @@ Extract normalized product payloads from rendered Safco product pages.
 
 ## LLM Usage Rules
 - Do not call the LLM during normal successful extraction.
-- Optional fallback extraction may be used only when enabled and deterministic extraction fails.
+- Optional fallback extraction may be used when `OPENAI_API_KEY` is present, deterministic extraction fails, and `LLM_DISABLED` is not set.
 - Send cleaned page text or a small snippet, not full raw HTML.
 
 ## Recovery Behavior

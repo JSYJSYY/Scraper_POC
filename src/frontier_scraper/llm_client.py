@@ -13,11 +13,11 @@ def env_flag(name: str) -> bool:
 
 
 def llm_enabled() -> bool:
-    return env_flag("LLM_ENABLED") and bool(os.getenv("OPENAI_API_KEY"))
+    return not env_flag("LLM_DISABLED") and bool(os.getenv("OPENAI_API_KEY"))
 
 
 def repair_enabled() -> bool:
-    return env_flag("REPAIR_ENABLED") and llm_enabled()
+    return not env_flag("REPAIR_DISABLED") and llm_enabled()
 
 
 def strip_markdown_fences(content: str) -> str:
@@ -28,7 +28,7 @@ def strip_markdown_fences(content: str) -> str:
 
 def classify_page_with_llm(url: str, page_text: str) -> dict[str, Any]:
     if not llm_enabled():
-        return {"skipped": True, "reason": "LLM disabled or OPENAI_API_KEY missing"}
+        return {"skipped": True, "reason": "OPENAI_API_KEY missing or LLM_DISABLED=true"}
 
     prompt = (
         "Classify this Safco rendered page as exactly one of: category_page, "
@@ -48,7 +48,7 @@ def classify_page_with_llm(url: str, page_text: str) -> dict[str, Any]:
 
 def extract_fallback_with_llm(url: str, page_text: str) -> dict[str, Any]:
     if not llm_enabled():
-        return {"skipped": True, "reason": "LLM disabled or OPENAI_API_KEY missing"}
+        return {"skipped": True, "reason": "OPENAI_API_KEY missing or LLM_DISABLED=true"}
 
     prompt = (
         "Extract a partial product payload from this Safco product page text. "
@@ -75,7 +75,7 @@ def generate_repaired_script(
     expected_behavior: str,
 ) -> dict[str, Any]:
     if not repair_enabled():
-        return {"skipped": True, "reason": "Repair disabled, LLM disabled, or OPENAI_API_KEY missing"}
+        return {"skipped": True, "reason": "OPENAI_API_KEY missing, LLM_DISABLED=true, or REPAIR_DISABLED=true"}
 
     prompt = (
         "You are repairing a Python agent script for a product scraping POC. "

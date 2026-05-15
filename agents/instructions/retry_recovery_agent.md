@@ -29,7 +29,7 @@ Handle agent failures, record diagnostics, and optionally run simple LLM-assiste
 - Rerun callback fails after repair.
 
 ## LLM Usage Rules
-- LLM repair is allowed only when `REPAIR_ENABLED=true`, `LLM_ENABLED=true`, and `OPENAI_API_KEY` is present.
+- LLM repair is allowed when `OPENAI_API_KEY` is present and neither `LLM_DISABLED` nor `REPAIR_DISABLED` is set.
 - Prompt the LLM for a complete corrected Python script only.
 - Strip markdown fences before writing repaired scripts.
 - This is a POC mechanism; production repairs require tests, CI/CD, and human review.

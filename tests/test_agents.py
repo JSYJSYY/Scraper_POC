@@ -95,6 +95,8 @@ def test_navigator_canonicalizes_first_listing_page_urls():
 def test_retry_recovery_skips_safely_when_llm_disabled(tmp_path, monkeypatch):
     monkeypatch.delenv("LLM_ENABLED", raising=False)
     monkeypatch.delenv("REPAIR_ENABLED", raising=False)
+    monkeypatch.delenv("LLM_DISABLED", raising=False)
+    monkeypatch.delenv("REPAIR_DISABLED", raising=False)
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     script = tmp_path / "extractor.py"
     script.write_text("class ExtractorAgent: pass\n", encoding="utf-8")
@@ -117,20 +119,12 @@ def test_retry_recovery_skips_safely_when_llm_disabled(tmp_path, monkeypatch):
     assert "Repair skipped" in instructions.read_text(encoding="utf-8")
 
 
-def test_llm_and_repair_require_explicit_flags_and_api_key(monkeypatch):
+def test_llm_and_repair_are_enabled_by_api_key(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.delenv("LLM_ENABLED", raising=False)
     monkeypatch.delenv("REPAIR_ENABLED", raising=False)
-
-    assert not llm_enabled()
-    assert not repair_enabled()
-
-    monkeypatch.setenv("LLM_ENABLED", "true")
-
-    assert llm_enabled()
-    assert not repair_enabled()
-
-    monkeypatch.setenv("REPAIR_ENABLED", "true")
+    monkeypatch.delenv("LLM_DISABLED", raising=False)
+    monkeypatch.delenv("REPAIR_DISABLED", raising=False)
 
     assert llm_enabled()
     assert repair_enabled()
@@ -138,19 +132,19 @@ def test_llm_and_repair_require_explicit_flags_and_api_key(monkeypatch):
 
 def test_llm_and_repair_stay_disabled_without_api_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setenv("LLM_ENABLED", "true")
-    monkeypatch.setenv("REPAIR_ENABLED", "true")
+    monkeypatch.delenv("LLM_DISABLED", raising=False)
+    monkeypatch.delenv("REPAIR_DISABLED", raising=False)
 
     assert not llm_enabled()
     assert not repair_enabled()
 
 
-def test_repair_stays_disabled_without_repair_flag(monkeypatch):
+def test_llm_and_repair_can_be_disabled_explicitly(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
-    monkeypatch.setenv("LLM_ENABLED", "true")
-    monkeypatch.delenv("REPAIR_ENABLED", raising=False)
+    monkeypatch.setenv("LLM_DISABLED", "true")
+    monkeypatch.setenv("REPAIR_DISABLED", "true")
 
-    assert llm_enabled()
+    assert not llm_enabled()
     assert not repair_enabled()
 
 

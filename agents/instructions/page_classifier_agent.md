@@ -25,7 +25,7 @@ Classify rendered pages before routing them to navigation or extraction.
 
 ## LLM Usage Rules
 - Do not call the LLM when deterministic confidence is sufficient.
-- Optional LLM fallback is allowed only when `LLM_ENABLED=true`, an API key is present, and confidence is low.
+- Optional LLM fallback is allowed when `OPENAI_API_KEY` is present, confidence is low, and `LLM_DISABLED` is not set.
 - Send cleaned page text or a small snippet, not full raw HTML.
 
 ## Recovery Behavior

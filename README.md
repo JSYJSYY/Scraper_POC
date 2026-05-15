@@ -176,12 +176,17 @@ By default, completed URLs are not revisited. Use `crawl --refresh` when the sto
 
 The Retry / Recovery Agent is a POC recovery mechanism. If an agent fails, it can capture the traceback, failed URL, current script, and page snippet, ask the LLM to generate a repaired script, rename the old script as a backup, replace it, reload the repaired agent module, rerun the failed URL once, and append a repair summary to the relevant instruction markdown file.
 
-LLM repair is disabled by default. It runs only when all of these are set:
+In this LLM-enabled branch, LLM fallback and repair are enabled whenever an OpenAI API key is available:
 
 ```bash
-LLM_ENABLED=true
-REPAIR_ENABLED=true
 OPENAI_API_KEY=...
+```
+
+To opt out without removing the key:
+
+```bash
+LLM_DISABLED=true
+REPAIR_DISABLED=true
 ```
 
 Optional model override:

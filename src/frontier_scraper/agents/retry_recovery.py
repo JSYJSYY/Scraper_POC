@@ -69,7 +69,7 @@ class RetryRecoveryAgent:
 
         if not repair_enabled():
             result["repair_skipped"] = True
-            result["skip_reason"] = "REPAIR_ENABLED/LLM_ENABLED/OPENAI_API_KEY not all available"
+            result["skip_reason"] = "OPENAI_API_KEY missing, LLM_DISABLED=true, or REPAIR_DISABLED=true"
             self.append_repair_history(
                 instruction_path=instruction_path,
                 timestamp=datetime.now().isoformat(timespec="seconds"),
